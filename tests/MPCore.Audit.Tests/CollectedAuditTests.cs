@@ -56,11 +56,17 @@ public sealed class CollectedAuditTests : IAsyncLifetime
     private static readonly string? Server = Environment.GetEnvironmentVariable("MPCORE_TEST_POSTGRESQL");
     private readonly string _database = "audit_" + Guid.NewGuid().ToString("N");
     private readonly Tenant _tenant = new();
+    private readonly Capacity _capacity = new();
     private ServiceProvider _provider = null!;
 
     private sealed class Tenant : ITenantContext
     {
         public string? TenantId { get; set; } = "t-1";
+    }
+
+    private sealed class Capacity : IAuditCapacity
+    {
+        public AuditCapacity Current { get; set; }
     }
 
     private sealed class Resolver : IAuditAccessAttributeResolver
@@ -104,6 +110,7 @@ public sealed class CollectedAuditTests : IAsyncLifetime
         services.AddSingleton<ICurrentActorAccessor>(new FakeActorAccessor());
         services.AddSingleton<ITenantContext>(_tenant);
         services.AddSingleton<IAuditAccessAttributeResolver, Resolver>();
+        services.AddSingleton<IAuditCapacity>(_capacity);
         services.AddMPCorePostgreSql<CollectedContext>(Connection, (sp, options) =>
         {
             options.UseMPCoreAudit(sp);
@@ -529,6 +536,56 @@ public sealed class CollectedAuditTests : IAsyncLifetime
         var explain = "EXPLAIN " + EntityFrameworkUnsentAuditRecords.Take.Replace("{0}", "200");
         var plan = await With((_, context) => context.Database.SqlQueryRaw<string>(explain).ToListAsync());
         Assert.Contains(plan, line => line.Contains("IX_entries_unsent"));
+    }
+
+    /// <summary>
+    /// Whatever needs its record is refused and leaves nothing behind. A fail-open change proceeds, with a gap record
+    /// while there is room for that. "retry" is a connection on which no savepoint is possible.
+    /// </summary>
+    [PostgreSqlTheory]
+    [InlineData(AuditCapacity.GapRecordsOnly, false)]
+    [InlineData(AuditCapacity.GapRecordsOnly, true)]
+    [InlineData(AuditCapacity.Exhausted, false)]
+    [InlineData(AuditCapacity.Exhausted, true)]
+    public async Task Without_room_a_change_that_needs_its_record_is_refused_and_a_fail_open_one_proceeds(AuditCapacity capacity, bool retry)
+    {
+        await using var provider = Build(retry: retry);
+        using var gaps = new GapCounter();
+        _capacity.Current = capacity;
+        var invoice = new Invoice { Id = Guid.NewGuid() };
+        await With(async (services, context) =>
+        {
+            context.Add(invoice);
+            await Assert.ThrowsAsync<AuditCapacityExceededException>(() => context.SaveChangesAsync());
+            await Assert.ThrowsAsync<AuditCapacityExceededException>(async () => await services.GetRequiredService<IBusinessAuditRecorder>().RecordAsync("Billing", "invoice.approve"));
+            await Assert.ThrowsAsync<AuditCapacityExceededException>(async () => await services.GetRequiredService<IBusinessAuditRecorder>().RecordAttemptAsync("Billing", "invoice.approve", AuditOutcome.Rejected));
+            await Assert.ThrowsAsync<AuditCapacityExceededException>(async () => await services.GetRequiredService<IAuditReadRecorder>().RecordReadAsync("Billing", "invoice.export"));
+            return 0;
+        }, provider);
+        Assert.Equal(0, await With((_, context) => context.Set<Invoice>().CountAsync()));
+        Assert.Empty(await Entries());
+
+        var layout = new Layout { Id = Guid.NewGuid(), Theme = "dark" };
+        await With((_, context) => { context.Add(layout); return context.SaveChangesAsync(); }, provider);
+        Assert.Equal(1, await With((_, context) => context.Layouts.CountAsync()));
+        var left = await Entries();
+        if (capacity == AuditCapacity.GapRecordsOnly)
+        {
+            var gap = Assert.Single(left);
+            Assert.Equal((AuditCategory.CaptureGap, layout.Id.ToString(), new AuditFailure("audit", nameof(AuditCapacityExceededException))), (gap.Category, gap.EntityId, gap.Failure));
+            Assert.Empty(gap.Changes);
+        }
+        else
+        {
+            Assert.Empty(left);
+        }
+
+        Assert.Equal(capacity == AuditCapacity.GapRecordsOnly ? (1, 0) : (0, 1), (gaps.Recorded, gaps.Lost));
+
+        // The same save works as soon as there is room again.
+        _capacity.Current = AuditCapacity.Available;
+        await With((_, context) => { context.Add(invoice); return context.SaveChangesAsync(); }, provider);
+        Assert.Equal(invoice.Id.ToString(), (await Entries())[^1].EntityId);
     }
 
     private sealed class GapCounter : IDisposable

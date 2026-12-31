@@ -352,7 +352,7 @@ public static class AuditServiceCollectionExtensions
         // generate handler code without service location; a scoped interceptor could not be resolved there.
         // Both read the actor and the tenant at the moment of each save, from accessors that are ambient.
         services.AddSingleton<IAuditContext, CurrentActorAuditContext>();
-        services.AddSingleton(provider => new AuditEnrichment(policy, capture, provider.GetService<IAuditAccessAttributeResolver>()));
+        services.AddSingleton(provider => new AuditEnrichment(policy, capture, provider.GetService<IAuditAccessAttributeResolver>(), provider.GetService<IAuditCapacity>()));
         services.AddSingleton<AuditSaveChangesInterceptor>();
         services.AddScoped<IAuditSink, CompletingAuditSink<TContext>>();
         services.AddScoped<IBusinessAuditRecorder, BusinessAuditRecorder>();

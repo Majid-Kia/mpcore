@@ -121,6 +121,7 @@ live backends on every change. A line with neither says so.
 | A fail-open record that cannot be written leaves a gap record in the same transaction, and a metric (`1.1.0`; ADR-021) | the same (`AuditFailurePolicy.FailOpen`) | The same, seen failing |
 | A read audited before its data leaves (`1.1.0`; ADR-021) | `MPCore.Audit.Abstractions` (`IAuditReadRecorder`) | The same |
 | Committed records handed to a relay and marked sent in one transaction, each to one replica only; MP Core sends nothing itself (`1.1.0`; ADR-021) | `MPCore.Audit.Abstractions` (`IAuditUnsentRecords`), the PostgreSQL package | `CollectedAuditTests`, seen failing |
+| No more records than there is room for: what needs one is refused before the disk is full, and a fail-open change leaves a gap record (`1.1.0`; ADR-022) | `MPCore.Audit.Abstractions` (`IAuditCapacity`), the PostgreSQL package. MP Core measures nothing itself | `CollectedAuditTests`, seen failing |
 | A version on an entity, raised with every save (`1.1.0`; ADR-021) | `MPCore.Domain` (`IVersionedEntity`), `MPCore.Persistence.EntityFrameworkCore.PostgreSql` | The same, seen failing |
 | Closed lists to switch on: action names, properties nobody decided on, masking by whole words (`1.1.0`; ADR-021) | `MPCore.Audit.Abstractions`, the PostgreSQL package (`AuditCoverage`) | `CollectedAuditTests`, `AuditPolicyTests` |
 

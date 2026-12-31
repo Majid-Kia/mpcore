@@ -13,15 +13,20 @@ public sealed class AuditEnrichment
     private readonly AuditPolicy _policy;
     private readonly AuditCaptureOptions? _options;
     private readonly IAuditAccessAttributeResolver? _attributes;
+    private readonly IAuditCapacity? _capacity;
 
-    internal AuditEnrichment(AuditPolicy policy, AuditCaptureOptions? options, IAuditAccessAttributeResolver? attributes)
+    internal AuditEnrichment(AuditPolicy policy, AuditCaptureOptions? options, IAuditAccessAttributeResolver? attributes, IAuditCapacity? capacity)
     {
         _policy = policy;
         _options = options;
         _attributes = attributes;
+        _capacity = capacity;
     }
 
     internal bool Collected => _options is not null;
+
+    /// <summary>Whether not even a gap record may be written.</summary>
+    internal bool Exhausted => Collected && _capacity?.Current == AuditCapacity.Exhausted;
 
     /// <summary>The options and the table go together: one without the other would lose fields in silence.</summary>
     internal void RequireShape(DbContext context)
@@ -46,6 +51,11 @@ public sealed class AuditEnrichment
         if (_options is null)
         {
             return entry;
+        }
+
+        if (entry.Category != AuditCategory.CaptureGap && _capacity is not null && _capacity.Current != AuditCapacity.Available)
+        {
+            throw new AuditCapacityExceededException();
         }
 
         entry = Scoped(entry) with

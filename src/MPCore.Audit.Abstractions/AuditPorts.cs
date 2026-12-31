@@ -122,6 +122,46 @@ public interface IAuditUnsentRecords
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Says whether there is room for more records. Registered as a singleton by whoever sends the records away and so
+/// knows how many are waiting, for a host that uses <see cref="AuditCaptureOptions"/>. Without one there is always room.
+/// </summary>
+/// <remarks>It is asked for each record, on the path of every save: answer from memory, and do not throw.</remarks>
+public interface IAuditCapacity
+{
+    /// <summary>What may be recorded at this moment.</summary>
+    AuditCapacity Current { get; }
+}
+
+/// <summary>What may be recorded.</summary>
+public enum AuditCapacity
+{
+    /// <summary>Every record.</summary>
+    Available = 0,
+
+    /// <summary>
+    /// Gap records only. A change that needs its record is refused with <see cref="AuditCapacityExceededException"/>,
+    /// and so are actions, attempts and reads. A change of a fail-open entity proceeds and leaves a gap record.
+    /// </summary>
+    GapRecordsOnly = 1,
+
+    /// <summary>Nothing. A change of a fail-open entity proceeds, and its lost gap record is only counted.</summary>
+    Exhausted = 2,
+}
+
+/// <summary>
+/// An audit record was refused because too many are waiting to be sent, so what needed it did not happen. It can be
+/// tried again later. A host may answer it as "temporarily unavailable".
+/// </summary>
+public sealed class AuditCapacityExceededException : InvalidOperationException
+{
+    /// <summary>Creates the exception.</summary>
+    public AuditCapacityExceededException()
+        : base("There is no room for another audit record: too many are waiting to be sent to the audit log. What needs a record is refused until fewer are waiting.")
+    {
+    }
+}
+
 /// <summary>Filter for reading the trail. Every member is optional; the page is never unbounded.</summary>
 public sealed record AuditQueryFilter
 {

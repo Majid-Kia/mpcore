@@ -73,3 +73,11 @@ static MPCore.Audit.AuditReadAttempt.operator !=(MPCore.Audit.AuditReadAttempt? 
 static MPCore.Audit.AuditReadAttempt.operator ==(MPCore.Audit.AuditReadAttempt? left, MPCore.Audit.AuditReadAttempt? right) -> bool
 MPCore.Audit.IAuditUnsentRecords
 MPCore.Audit.IAuditUnsentRecords.HandOverAsync(int maxRecords, System.Func<System.Collections.Generic.IReadOnlyList<MPCore.Audit.AuditEntry!>!, System.Data.Common.DbTransaction!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! handOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+MPCore.Audit.AuditCapacity
+MPCore.Audit.AuditCapacity.Available = 0 -> MPCore.Audit.AuditCapacity
+MPCore.Audit.AuditCapacity.Exhausted = 2 -> MPCore.Audit.AuditCapacity
+MPCore.Audit.AuditCapacity.GapRecordsOnly = 1 -> MPCore.Audit.AuditCapacity
+MPCore.Audit.AuditCapacityExceededException
+MPCore.Audit.AuditCapacityExceededException.AuditCapacityExceededException() -> void
+MPCore.Audit.IAuditCapacity
+MPCore.Audit.IAuditCapacity.Current.get -> MPCore.Audit.AuditCapacity

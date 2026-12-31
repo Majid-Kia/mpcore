@@ -138,12 +138,13 @@ internal sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         if (!CanUseSavepoints(context))
         {
             // Nothing can be undone on its own here, so these records share the fate of the change, as fail-closed ones do.
-            var records = pending.FailOpen.ConvertAll(row => AuditRecord.From(row.Detail ?? row.Gap));
+            var room = !_enrichment.Exhausted;
+            var records = pending.FailOpen.Where(row => room || row.Detail is not null).Select(row => AuditRecord.From(row.Detail ?? row.Gap)).ToList();
             context.Set<AuditRecord>().AddRange(records);
             pending.Added.AddRange(records);
             foreach (var row in pending.FailOpen.Where(row => row.Detail is null))
             {
-                Count(row.Gap, recorded: true);
+                Count(row.Gap, recorded: room);
             }
 
             pending.FailOpen.Clear();
@@ -222,7 +223,8 @@ internal sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             }
             catch (Exception exception)
             {
-                LogGap(exception, described);
+                // Without room every such change comes here. Whoever measures the room says it once; the gaps are counted.
+                if (exception is not AuditCapacityExceededException) LogGap(exception, described);
                 pending.FailOpen.Add((null, GapOf(described, policy, exception)));
             }
         }
@@ -253,6 +255,12 @@ internal sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             if (failure is not null)
             {
                 LogGap(failure, gap);
+            }
+
+            if (_enrichment.Exhausted)
+            {
+                Count(gap, recorded: false);
+                continue;
             }
 
             var lost = await TryWriteAsync(context, failure is null ? gap : gap with { Failure = FailureOf(failure) }, async, cancellationToken).ConfigureAwait(false);
