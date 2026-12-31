@@ -10,7 +10,8 @@ namespace MPCore.Persistence.EntityFrameworkCore.PostgreSql;
 
 /// <summary>
 /// The <see cref="IUnitOfWork"/> boundary for PostgreSQL. It stamps creation and modification
-/// instants from the injected time provider rather than from the ambient system clock.
+/// instants from the injected time provider rather than from the ambient system clock, and raises the
+/// version of every changed <see cref="IVersionedEntity"/>.
 /// </summary>
 public abstract class MPCoreDbContext : DbContext, IUnitOfWork
 {
@@ -50,6 +51,17 @@ public abstract class MPCoreDbContext : DbContext, IUnitOfWork
             else if (entry.State == EntityState.Modified)
             {
                 entry.Entity.MarkModified(now);
+            }
+        }
+
+        foreach (var entry in ChangeTracker.Entries<IVersionedEntity>())
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            {
+                // From the stored version and not from the current one: a save that failed and is tried again must
+                // not leave a hole in the sequence.
+                var version = entry.Property(entity => entity.Version);
+                version.CurrentValue = entry.State == EntityState.Added ? 1 : version.OriginalValue + 1;
             }
         }
 
