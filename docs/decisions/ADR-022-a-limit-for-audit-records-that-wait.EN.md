@@ -1,6 +1,6 @@
 # ADR-022 — A limit for audit records that wait to be sent
 
-- Status: Accepted, 2026-12-31, approved by the repository owner
+- Status: Proposed, 2026-12-30. Accepting it is for the repository owner
 - Date: 2026-12-30
 - Extends: ADR-021 (audit records that can be collected), which left a limit on the audit table undecided
 

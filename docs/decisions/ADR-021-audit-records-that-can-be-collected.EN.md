@@ -1,6 +1,6 @@
 # ADR-021 — Audit records that can be collected into one audit log
 
-- Status: Accepted, 2026-12-29, approved by the repository owner
+- Status: Proposed, 2026-12-29. Accepting it is for the repository owner
 - Date: 2026-12-29
 - Extends: ADR-007 (the actor of an audit record), ADR-011 (what a handler may depend on), ADR-020 (compatibility)
 
