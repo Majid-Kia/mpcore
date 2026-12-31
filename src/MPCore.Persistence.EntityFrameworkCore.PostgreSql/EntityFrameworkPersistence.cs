@@ -38,7 +38,30 @@ public abstract class MPCoreDbContext : DbContext, IUnitOfWork
     }
 
     /// <inheritdoc />
-    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
+
+    // Entity Framework Core sends every other way to save through one of the two below, so none of them goes past this boundary.
+
+#pragma warning disable RS0026 // The base class has both, each with this optional parameter. Without it here, a caller's code would no longer compile.
+    /// <inheritdoc />
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        Stamp();
+        await DrainAggregateEventsAsync(cancellationToken).ConfigureAwait(false);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+    }
+#pragma warning restore RS0026
+
+    /// <inheritdoc />
+    /// <remarks>Waits for the event sink, which has no synchronous form. Prefer the asynchronous save.</remarks>
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        Stamp();
+        DrainAggregateEventsAsync(CancellationToken.None).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    private void Stamp()
     {
         var now = _timeProvider.GetUtcNow();
 
@@ -64,9 +87,6 @@ public abstract class MPCoreDbContext : DbContext, IUnitOfWork
                 version.CurrentValue = entry.State == EntityState.Added ? 1 : version.OriginalValue + 1;
             }
         }
-
-        await DrainAggregateEventsAsync(cancellationToken).ConfigureAwait(false);
-        return await base.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

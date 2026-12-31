@@ -193,6 +193,23 @@ public sealed class CollectedAuditTests : IAsyncLifetime
     }
 
     [PostgreSqlFact]
+    public async Task The_version_rises_with_a_synchronous_save_too()
+    {
+        var invoice = new Invoice { Id = Guid.NewGuid(), Amount = 1 };
+        await With((_, context) =>
+        {
+            context.Add(invoice);
+            context.SaveChanges();
+            invoice.Amount = 2;
+            context.SaveChanges();
+            context.Remove(invoice);
+            return Task.FromResult(context.SaveChanges());
+        });
+
+        Assert.Equal([("Created", 1L), ("Updated", 2L), ("Deleted", 3L)], (await Entries()).Select(e => (e.Action, e.RecordVersion!.Value)));
+    }
+
+    [PostgreSqlFact]
     public async Task The_version_serves_as_a_concurrency_token()
     {
         var id = Guid.NewGuid();
